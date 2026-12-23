@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dollar Predictor BD</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:15px;background:#071426;color:white;font-family:Arial,sans-serif}
+.container{max-width:520px;margin:auto}
+header{text-align:center;padding:25px 5px}
+header h1{color:#f5c542;font-size:30px}
+header p,.small,.note{color:#aabbd0}
+.card{background:#11243c;padding:20px;border-radius:18px;margin:15px 0;border:1px solid #203b5b}
+h2{font-size:20px;color:#f5c542;margin-top:0}
+.rate{text-align:center;font-size:34px;font-weight:bold;color:#42e6a4}
+.small{text-align:center;font-size:13px;line-height:1.7}
+input,button{width:100%;padding:15px;margin:8px 0;border:0;border-radius:10px;font-size:17px}
+input{background:#eaf1fa;color:#10233b}
+button{background:#f5c542;color:#142238;font-weight:bold;cursor:pointer}
+button.secondary{background:#244466;color:white}
+button:disabled{opacity:.6}
+.result{font-size:24px;color:#42e6a4;text-align:center;padding:12px}
+canvas{display:block;width:100%;height:220px;background:#0b1c30;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:12px 5px;border-bottom:1px solid #29425f;text-align:center}
+th{color:#f5c542}
+.note{font-size:13px;line-height:1.7}
+.error{color:#ff9999}
+.developer{text-align:center;padding:25px 15px}
+.dev-name{color:#42e6a4;font-size:29px;font-weight:bold;margin:15px 0}
+.dev-icon{font-size:45px}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+<h1>💵 Dollar Predictor BD</h1>
+<p>ডলার রেট, হিস্টোরি ও আনুমানিক প্রেডিকশন</p>
+</header>
+
+<div class="card">
+<h2>বর্তমান ডলার রেট</h2>
+<div class="rate" id="rate">লোড হচ্ছে...</div>
+<div class="small" id="updated">ইন্টারনেট সংযোগ পরীক্ষা করা হচ্ছে</div>
+<button class="secondary" id="updateBtn" onclick="loadRate()">রেট আপডেট করুন</button>
+</div>
+
+<div class="card">
+<h2>USD থেকে BDT</h2>
+<input type="number" id="usd" min="0" step="any" placeholder="ডলারের পরিমাণ" oninput="convertUSD()">
+<div class="result" id="bdtResult">রেট অপেক্ষমাণ</div>
+
+<h2>BDT থেকে USD</h2>
+<input type="number" id="bdt" min="0" step="any" placeholder="টাকার পরিমাণ" oninput="convertBDT()">
+<div class="result" id="usdResult">রেট অপেক্ষমাণ</div>
+</div>
+
+<div class="card">
+<h2>📈 ডলার রেটের চার্ট</h2>
+<canvas id="chart"></canvas>
+<p class="note" id="chartNote">রেটের তথ্য জমা হলে চার্ট তৈরি হবে।</p>
+</div>
+
+<div class="card">
+<h2>🔮 ৭ দিনের আনুমানিক প্রেডিকশন</h2>
+<div class="result" id="prediction">রেট লোড হওয়ার অপেক্ষায়...</div>
+<p class="note" id="predictionNote">প্রেডিকশন নিশ্চিত ভবিষ্যদ্বাণী নয়।</p>
+</div>
+
+<div class="card">
+<h2>📋 রেট হিস্টোরি</h2>
+<div id="history">এখনো কোনো হিস্টোরি নেই।</div>
+<button class="secondary" onclick="clearHistory()">হিস্টোরি মুছুন</button>
+</div>
+
+<!-- DEVELOPER INFORMATION -->
+<div class="card developer">
+<div class="dev-icon">👨‍💻</div>
+<h2>Developer Information</h2>
+<div class="dev-name">Aminul Shekh</div>
+<p class="note">App Developer | Bangladesh 🇧🇩</p>
+<p class="note">Developed with ❤️ in Bangladesh</p>
+<p class="note">© 2026 Dollar Predictor BD</p>
+</div>
+
+<p class="note">
+সতর্কতা: এই রেট আন্তর্জাতিক API থেকে পাওয়া রেফারেন্স রেট।
+বাংলাদেশের ব্যাংক বা মানি এক্সচেঞ্জের প্রকৃত রেট আলাদা হতে পারে।
+প্রেডিকশন আর্থিক সিদ্ধান্তের নিশ্চয়তা দেয় না।
+</p>
+
+</div>
+
+<script>
+"use strict";
+
+const API_URL="https://open.er-api.com/v6/latest/USD";
+const RATE_KEY="dollarLastRate";
+const TIME_KEY="dollarLastUpdate";
+const HISTORY_KEY="dollarHistory";
+
+let currentRate=null;
+let historyData=[];
+let isLoading=false;
+
+function getStorage(key,fallback){
+ try{
+  const v=localStorage.getItem(key);
+  return v===null?fallback:v;
+ }catch(e){return fallback;}
+}
+
+function setStorage(key,value){
+ try{localStorage.setItem(key,value);}
+ catch(e){console.warn(e);}
+}
+
+function validRate(rate){
+ return Number.isFinite(rate)&&rate>0;
+}
+
+try{
+ const saved=JSON.parse(getStorage(HISTORY_KEY,"[]"));
+ historyData=Array.isArray(saved)
+ ?saved.filter(x=>x&&typeof x.date==="string"&&validRate(Number(x.rate))).slice(-30)
+ :[];
+}catch(e){historyData=[];}
+
+function saveHistory(){
+ setStorage(HISTORY_KEY,JSON.stringify(historyData));
+}
+
+function todayDate(){
+ const d=new Date();
+ return d.getFullYear()+"-"+
+ String(d.getMonth()+1).padStart(2,"0")+"-"+
+ String(d.getDate()).padStart(2,"0");
+}
+
+function updateHistory(rate){
+ const today=todayDate();
+ const index=historyData.findIndex(x=>x.date===today);
+ if(index>=0)historyData[index].rate=rate;
+ else historyData.push({date:today,rate:rate});
+ historyData=historyData.slice(-30);
+ saveHistory();
+}
+
+function showRate(rate,time,message,error=false){
+ currentRate=rate;
+ document.getElementById("rate").textContent="৳ "+rate.toFixed(4);
+ const updated=document.getElementById("updated");
+ updated.textContent=message+" | সর্বশেষ আপডেট: "+
+ new Date(time).toLocaleString("bn-BD");
+ updated.className=error?"small error":"small";
+ convertUSD();
+ convertBDT();
+ predict();
+}
+
+function loadSavedRate(){
+ const rate=Number(getStorage(RATE_KEY,""));
+ const time=Number(getStorage(TIME_KEY,""));
+ if(validRate(rate)){
+  showRate(rate,time||Date.now(),
+  "সংরক্ষিত সর্বশেষ রেট ব্যবহার হচ্ছে (অফলাইন)",true);
+  return true;
+ }
+ return false;
+}
+
+async function loadRate(){
+ if(isLoading)return;
+ isLoading=true;
+
+ const btn=document.getElementById("updateBtn");
+ const rateBox=document.getElementById("rate");
+ const updated=document.getElementById("updated");
+
+ btn.disabled=true;
+ btn.textContent="রেট আপডেট হচ্ছে...";
+
+ if(currentRate===null)rateBox.textContent="লোড হচ্ছে...";
+ updated.textContent="সার্ভার থেকে তথ্য আনা হচ্ছে...";
+
+ try{
+  const response=await fetch(API_URL,{
+   method:"GET",
+   cache:"no-store"
+  });
+
+  if(!response.ok)throw new Error("Network error");
+
+  const data=await response.json();
+
+  if(data.result!=="success"||
+     !data.rates||
+     !validRate(Number(data.rates.BDT))){
+   throw new Error("Invalid exchange rate");
+  }
+
+  const rate=Number(data.rates.BDT);
+  const timestamp=data.time_last_update_unix
+   ?Number(data.time_last_update_unix)*1000
+   :Date.now();
+
+  setStorage(RATE_KEY,String(rate));
+  setStorage(TIME_KEY,String(timestamp));
+
+  updateHistory(rate);
+  showRate(rate,timestamp,"লাইভ ডলার রেট সফলভাবে আপডেট হয়েছে ✓");
+
+  renderHistory();
+  drawChart();
+
+ }catch(error){
+  console.error(error);
+
+  if(currentRate===null){
+   if(!loadSavedRate()){
+    rateBox.textContent="রেট পাওয়া যায়নি";
+    updated.textContent="ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।";
+    updated.className="small error";
+   }
+  }else{
+   updated.textContent="নতুন রেট পাওয়া যায়নি। আগের রেট ব্যবহার হচ্ছে।";
+   updated.className="small error";
+  }
+
+ }finally{
+  isLoading=false;
+  btn.disabled=false;
+  btn.textContent="রেট আপডেট করুন";
+ }
+}
+
+function convertUSD(){
+ const input=document.getElementById("usd").value;
+ const output=document.getElementById("bdtResult");
+
+ if(!validRate(currentRate)){
+  output.textContent="রেট পাওয়া যায়নি";
+  return;
+ }
+ if(input.trim()===""){
+  output.textContent="৳ 0.00";
+  return;
+ }
+
+ const value=Number(input);
+ if(!Number.isFinite(value)||value<0){
+  output.textContent="সঠিক পরিমাণ লিখুন";
+  return;
+ }
+
+ output.textContent="৳ "+(value*currentRate).toLocaleString("en-US",{
+  minimumFractionDigits:2,maximumFractionDigits:2
+ });
+}
+
+function convertBDT(){
+ const input=document.getElementById("bdt").value;
+ const output=document.getElementById("usdResult");
+
+ if(!validRate(currentRate)){
+  output.textContent="রেট পাওয়া যায়নি";
+  return;
+ }
+ if(input.trim()===""){
+  output.textContent="$ 0.00";
+  return;
+ }
+
+ const value=Number(input);
+ if(!Number.isFinite(value)||value<0){
+  output.textContent="সঠিক পরিমাণ লিখুন";
+  return;
+ }
+
+ output.textContent="$ "+(value/currentRate).toLocaleString("en-US",{
+  minimumFractionDigits:2,maximumFractionDigits:2
+ });
+}
+
+function renderHistory(){
+ const box=document.getElementById("history");
+
+ if(!historyData.length){
+  box.textContent="এখনো কোনো হিস্টোরি নেই।";
+  return;
+ }
+
+ const table=document.createElement("table");
+ const head=document.createElement("tr");
+
+ ["তারিখ","রেট (৳)"].forEach(t=>{
+  const th=document.createElement("th");
+  th.textContent=t;
+  head.appendChild(th);
+ });
+
+ table.appendChild(head);
+
+ historyData.slice().reverse().forEach(item=>{
+  const row=document.createElement("tr");
+  const date=document.createElement("td");
+  const rate=document.createElement("td");
+
+  date.textContent=item.date;
+  rate.textContent=Number(item.rate).toFixed(2);
+
+  row.appendChild(date);
+  row.appendChild(rate);
+  table.appendChild(row);
+ });
+
+ box.replaceChildren(table);
+}
+
+function drawChart(){
+ const canvas=document.getElementById("chart");
+ const ctx=canvas.getContext("2d");
+ const width=Math.max(300,canvas.clientWidth);
+ const height=220;
+ const dpr=window.devicePixelRatio||1;
+
+ canvas.width=width*dpr;
+ canvas.height=height*dpr;
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.clearRect(0,0,width,height);
+
+ if(!historyData.length){
+  ctx.fillStyle="#aabbd0";
+  ctx.font="14px Arial";
+  ctx.textAlign="center";
+  ctx.fillText("রেট জমা হলে চার্ট দেখা যাবে",width/2,height/2);
+  document.getElementById("chartNote").textContent="এখনো কোনো রেট সংরক্ষিত হয়নি.";
+  return;
+ }
+
+ const values=historyData.map(x=>Number(x.rate));
+ const min=Math.min(...values)-0.5;
+ const max=Math.max(...values)+0.5;
+ const range=max-min||1;
+ const left=42,right=width-15,top=20,bottom=height-30;
+
+ ctx.strokeStyle="#29425f";
+ for(let i=0;i<5;i++){
+  const y=top+i*(bottom-top)/4;
+  ctx.beginPath();
+  ctx.moveTo(left,y);
+  ctx.lineTo(right,y);
+  ctx.stroke();
+ }
+
+ ctx.fillStyle="#aabbd0";
+ ctx.font="11px Arial";
+ ctx.textAlign="left";
+ ctx.fillText(max.toFixed(2),3,top+4);
+ ctx.fillText(min.toFixed(2),3,bottom);
+
+ const points=values.map((v,i)=>({
+  x:values.length===1?(left+right)/2:left+i*(right-left)/(values.length-1),
+  y:bottom-((v-min)/range)*(bottom-top)
+ }));
+
+ if(points.length>1){
+  ctx.strokeStyle="#42e6a4";
+  ctx.lineWidth=3;
+  ctx.beginPath();
+  points.forEach((p,i)=>{
+   if(i===0)ctx.moveTo(p.x,p.y);
+   else ctx.lineTo(p.x,p.y);
+  });
+  ctx.stroke();
+ }
+
+ points.forEach(p=>{
+  ctx.fillStyle="#f5c542";
+  ctx.beginPath();
+  ctx.arc(p.x,p.y,5,0,Math.PI*2);
+  ctx.fill();
+ });
+
+ document.getElementById("chartNote").textContent=
+ values.length===1
+ ?"১ দিনের রেট আছে। আরও তথ্য জমা হলে চার্ট তৈরি হবে।"
+ :"মোট "+values.length+" দিনের রেট দিয়ে চার্ট তৈরি হয়েছে।";
+}
+
+function predict(){
+ const box=document.getElementById("prediction");
+ const note=document.getElementById("predictionNote");
+
+ if(!validRate(currentRate)){
+  box.textContent="রেট পাওয়া যায়নি";
+  return;
+ }
+
+ if(historyData.length<2){
+  box.textContent="আরও রেট জমা প্রয়োজন";
+  note.textContent="প্রেডিকশনের জন্য অন্তত ২ দিনের রেট প্রয়োজন।";
+  return;
+ }
+
+ const values=historyData.map(x=>Number(x.rate));
+ const n=values.length;
+ const avg=values.reduce((a,b)=>a+b,0)/n;
+ let slope=0,divisor=0;
+
+ for(let i=0;i<n;i++){
+  slope+=(i-(n-1)/2)*(values[i]-avg);
+  divisor+=(i-(n-1)/2)**2;
+ }
+
+ slope=divisor?slope/divisor:0;
+ const estimate=Math.max(0,values[n-1]+slope*7);
+
+ box.textContent="৭ দিন পরে আনুমানিক ৳ "+estimate.toFixed(2);
+ note.textContent="শেষ "+n+" দিনের রেটের প্রবণতা ব্যবহার করা হয়েছে। এটি নিশ্চিত পূর্বাভাস নয়।";
+}
+
+function clearHistory(){
+ if(confirm("সব হিস্টোরি মুছে ফেলবেন?")){
+  historyData=[];
+  saveHistory();
+  renderHistory();
+  drawChart();
+  predict();
+ }
+}
+
+function initialize(){
+ loadSavedRate();
+ renderHistory();
+ drawChart();
+ predict();
+ loadRate();
+}
+
+window.addEventListener("load",initialize);
+window.addEventListener("resize",drawChart);
+</script>
+</body>
+</html>
