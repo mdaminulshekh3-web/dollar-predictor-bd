@@ -1,1 +1,13 @@
-
+{
+  "id": "/dollar-predictor-bd/",
+  "name": "Dollar Predictor BD",
+  "short_name": "Dollar BD",
+  "description": "ডলার রেট, হিস্টোরি ও আনুমানিক প্রেডিকশন",
+  "start_url": "/dollar-predictor-bd/",
+  "scope": "/dollar-predictor-bd/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#071426",
+  "theme_color": "#071426",
+  "lang": "bn"
+}
