@@ -443,6 +443,85 @@ function initialize(){
 
 window.addEventListener("load",initialize);
 window.addEventListener("resize",drawChart);
+</script> <!-- Firebase Login System -->
+<div class="card" id="authCard">
+  <h2>👤 Account Login / Registration</h2>
+
+  <div id="authForm">
+    <input id="authName" type="text" placeholder="আপনার নাম">
+    <input id="authEmail" type="email" placeholder="আপনার ইমেইল">
+    <input id="authPassword" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)">
+
+    <button onclick="registerUser()">নতুন অ্যাকাউন্ট খুলুন</button>
+    <button class="secondary" onclick="loginUser()">Login করুন</button>
+  </div>
+
+  <div id="userInfo" style="display:none;text-align:center">
+    <p id="welcomeUser"></p>
+    <button class="secondary" onclick="logoutUser()">Logout</button>
+  </div>
+
+  <p class="note" id="authMessage"></p>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyAXHJ251V09YHLpiDZI-rHOB5C3lBrx3dE",
+  authDomain: "dollar-predictor-bd.firebaseapp.com",
+  projectId: "dollar-predictor-bd",
+  storageBucket: "dollar-predictor-bd.firebasestorage.app",
+  messagingSenderId: "348782687839",
+  appId: "1:348782687839:web:8458a2d368fb656ad6cdea",
+  measurementId: "G-EQR718T2VN"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+
+function registerUser() {
+  const name = document.getElementById("authName").value.trim();
+  const email = document.getElementById("authEmail").value.trim();
+  const password = document.getElementById("authPassword").value;
+
+  if (!name || !email || password.length < 6) {
+    authMessage("নাম, সঠিক ইমেইল ও কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন।");
+    return;
+  }
+
+  auth.createUserWithEmailAndPassword(email, password)
+    .then(result => result.user.updateProfile({displayName:name}))
+    .then(() => authMessage("অ্যাকাউন্ট তৈরি হয়েছে!"))
+    .catch(error => authMessage(error.message));
+}
+
+function loginUser() {
+  const email = document.getElementById("authEmail").value.trim();
+  const password = document.getElementById("authPassword").value;
+
+  auth.signInWithEmailAndPassword(email, password)
+    .catch(error => authMessage(error.message));
+}
+
+function logoutUser() {
+  auth.signOut();
+}
+
+function authMessage(message) {
+  document.getElementById("authMessage").textContent = message;
+}
+
+auth.onAuthStateChanged(user => {
+  document.getElementById("authForm").style.display = user ? "none" : "block";
+  document.getElementById("userInfo").style.display = user ? "block" : "none";
+
+  if (user) {
+    document.getElementById("welcomeUser").textContent =
+      "স্বাগতম, " + (user.displayName || user.email);
+  }
+});
 </script>
 </body>
 </html>
